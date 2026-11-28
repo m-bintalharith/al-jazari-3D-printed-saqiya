@@ -1,0 +1,10 @@
+{
+	"autodeskProduct": "Fusion360",
+	"type": "script",
+	"author": "m-bintalharith",
+	"description": {
+		"": "Generates the printable parts of al-Jazari's water-driven saqiya (water-raising machine 3)."
+	},
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}

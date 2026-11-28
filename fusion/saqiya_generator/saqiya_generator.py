@@ -1,0 +1,391 @@
+"""
+Al-Jazari's water-driven saqiya (water-raising machine 3) - Fusion 360 generator
+
+Builds every printable part of the model as its own component, positioned in
+the assembled layout, so you can inspect it, add joints and export STLs.
+
+How to run:
+    Fusion 360 > Utilities > Add-Ins > Scripts and Add-Ins > Scripts tab
+    > "+" (or the green plus) > pick this folder > select it > Run.
+    Run it in a NEW, empty design.
+
+Power path (same as al-Jazari's drawing, bottom to top):
+    pool outlet -> paddle (scoop) wheel -> lower peg gears -> vertical shaft
+    (carries the cow) -> upper peg gears -> pot drum -> chain of pots -> trough
+
+All dimensions are in millimetres. The layout follows the manuscript
+illustration; the sizes were chosen to fit a 220 x 220 x 250 mm printer,
+they are not al-Jazari's own measurements.
+
+Coordinates: X = left/right (machine runs along -X), Y = front/back, Z = up.
+Origin = centre of the vertical shaft at table level.
+"""
+
+import adsk.core
+import adsk.fusion
+import traceback
+import math
+
+# ---------------------------------------------------------------------------
+# SETTINGS (mm)
+# ---------------------------------------------------------------------------
+CLR = 0.3          # clearance PER SIDE on holes that must turn freely
+AXLE_D = 6.0       # horizontal axles (6 mm steel/brass rod recommended)
+SHAFT_D = 8.0      # vertical shaft (8 mm rod recommended)
+FIX = 0.05         # extra per side on holes fixed to an axle (glue them)
+PIN_D = 5.0        # gear pegs
+
+# Base tank (catches all water) - sits on the table
+BASIN_X0, BASIN_X1, BASIN_Y, BASIN_H, WALL = -215.0, -5.0, 65.0, 40.0, 3.0
+
+# Paddle (scoop) wheel and its axle
+PADDLE_AXLE_Z = 75.0
+PW_X, PW_R, PW_W, PW_N = -120.0, 50.0, 30.0, 12
+LIP_LEN = 12.0     # length of each scoop's lip
+LIP_SIDE = -1      # flip to +1 if the scoops face the wrong way
+AXLE1_X0, AXLE1_X1 = -236.0, -38.0
+
+# Lower gear pair (3 : 1 reduction)
+G1_X, G1_N, G1_R_DISC, G1_R_TIP = -48.0, 8, 9.0, 21.0
+C1_ZFACE, C1_N, C1_RP, C1_R_DISC = 97.5, 24, 48.0, 54.0   # pegs point down
+GEAR_T, PEG_LEN = 5.0, 12.0
+
+# Vertical shaft, cow platform
+SHAFT_Z0, SHAFT_Z1 = 20.5, 185.0
+PLATFORM_Z, PLATFORM_R = 145.0, 50.0
+COW_R = 38.0
+
+# Upper gear pair (pegs up on the crown, 16 : 12 = 1.33 : 1 reduction)
+C2_ZFACE, C2_N, C2_RP, C2_R_DISC = 185.0, 12, 30.0, 36.0
+G2_X, G2_N, G2_R_DISC, G2_R_TIP = -30.0, 16, 33.0, 45.0
+TOP_AXLE_Z = C2_ZFACE + 1.5 + G2_R_TIP          # 231.5
+AXLE2_X0, AXLE2_X1 = -168.0, -20.0
+
+# Pool (fed by your raised tank; pots dip into it; outlet drives the wheel)
+POOL_X0, POOL_X1, POOL_Y = -205.0, -60.0, 55.0
+POOL_FLOOR_Z, POOL_TOP_Z = 130.0, 165.0
+OUTLET_X, OUTLET_Y, OUTLET_D = PW_X, 25.0, 8.0   # drops water on the wheel
+OVERFLOW_Z = 158.0                               # max water level
+
+# Pot drum (lantern wheel, open on the far side so the trough can enter)
+DRUM_HUB_X0, DRUM_HUB_X1 = -168.0, -165.0
+DRUM_RING_X0, DRUM_RING_X1 = -197.0, -195.0
+RUNG_R, RUNG_D, RUNG_N = 26.0, 4.0, 10
+CORD_R = RUNG_R + RUNG_D / 2                     # 28
+POT_X = (DRUM_RING_X1 + DRUM_HUB_X0) / 2         # -181.5
+
+# Pots
+POT_D, POT_L, POT_WALL = 14.0, 18.0, 1.5
+POT_PITCH = 24.0
+CHAIN_BOTTOM_Z = 145.0                           # lowest point of the loop
+
+# Posts
+POST = 12.0
+FOOT = 20.0
+
+# ---------------------------------------------------------------------------
+# Geometry helpers (Temporary B-Rep: no sketches needed)
+# ---------------------------------------------------------------------------
+_tbm = None
+
+
+def tbm():
+    global _tbm
+    if _tbm is None:
+        _tbm = adsk.fusion.TemporaryBRepManager.get()
+    return _tbm
+
+
+def P(x, y, z):
+    return adsk.core.Point3D.create(x / 10.0, y / 10.0, z / 10.0)  # mm -> cm
+
+
+def V(x, y, z):
+    return adsk.core.Vector3D.create(x, y, z)
+
+
+def cyl(p1, p2, r):
+    return tbm().createCylinderOrCone(P(*p1), r / 10.0, P(*p2), r / 10.0)
+
+
+def box(center, size, xdir=(1, 0, 0), ydir=(0, 1, 0)):
+    obb = adsk.core.OrientedBoundingBox3D.create(
+        P(*center), V(*xdir), V(*ydir),
+        size[0] / 10.0, size[1] / 10.0, size[2] / 10.0)
+    return tbm().createBox(obb)
+
+
+def union(a, b):
+    tbm().booleanOperation(a, b, adsk.fusion.BooleanTypes.UnionBooleanType)
+    return a
+
+
+def cut(a, b):
+    tbm().booleanOperation(a, b, adsk.fusion.BooleanTypes.DifferenceBooleanType)
+    return a
+
+
+def rotated(body, angle_deg, axis, origin):
+    b = tbm().copy(body)
+    m = adsk.core.Matrix3D.create()
+    m.setToRotation(math.radians(angle_deg), V(*axis), P(*origin))
+    tbm().transform(b, m)
+    return b
+
+
+def x_hole(x, y, z, r, half_len=20.0):
+    return cyl((x - half_len, y, z), (x + half_len, y, z), r)
+
+
+def z_hole(x, y, z0, z1, r):
+    return cyl((x, y, z0), (x, y, z1), r)
+
+
+# ---------------------------------------------------------------------------
+# Parts
+# ---------------------------------------------------------------------------
+def open_box(x0, x1, y, z0, z1, wall):
+    """Tray with floor and four walls, open on top."""
+    cx = (x0 + x1) / 2
+    outer = box((cx, 0, (z0 + z1) / 2), (x1 - x0, 2 * y, z1 - z0))
+    inner = box((cx, 0, (z0 + wall + z1 + 1) / 2),
+                (x1 - x0 - 2 * wall, 2 * y - 2 * wall, z1 + 1 - z0 - wall))
+    return cut(outer, inner)
+
+
+def basin():
+    return open_box(BASIN_X0, BASIN_X1, BASIN_Y, 0, BASIN_H, WALL)
+
+
+def pool():
+    body = open_box(POOL_X0, POOL_X1, POOL_Y, POOL_FLOOR_Z, POOL_TOP_Z, WALL)
+    # legs down to the basin floor
+    for lx in (POOL_X0 + 4, POOL_X1 - 4):
+        for ly in (-POOL_Y + 4, POOL_Y - 4):
+            h = POOL_FLOOR_Z + 0.5 - WALL
+            union(body, box((lx, ly, WALL + h / 2), (8, 8, h)))
+    # outlet nozzle under the floor
+    union(body, z_hole(OUTLET_X, OUTLET_Y, POOL_FLOOR_Z - 6, POOL_FLOOR_Z + 0.5, OUTLET_D / 2 + 2))
+    cut(body, z_hole(OUTLET_X, OUTLET_Y, POOL_FLOOR_Z - 7, POOL_FLOOR_Z + WALL + 1, OUTLET_D / 2))
+    # overflow notch on the right wall (spills into the basin)
+    cut(body, box((POOL_X1 - WALL / 2, -40, (OVERFLOW_Z + POOL_TOP_Z + 2) / 2),
+                  (WALL + 2, 10, POOL_TOP_Z + 2 - OVERFLOW_Z)))
+    return body
+
+
+def post(x, z0, z1, axle_z):
+    body = box((x, 0, (z0 + z1) / 2), (POST, POST, z1 - z0))
+    union(body, box((x, 0, z0 + 1.5), (FOOT, FOOT, 3)))
+    cut(body, x_hole(x, 0, axle_z, AXLE_D / 2 + CLR))
+    return body
+
+
+def paddle_wheel():
+    x0, x1 = PW_X - PW_W / 2, PW_X + PW_W / 2
+    zc = PADDLE_AXLE_Z
+    body = cyl((x0, 0, zc), (x1, 0, zc), 10)
+    union(body, cyl((x0, 0, zc), (x0 + 2, 0, zc), PW_R))      # side plates make
+    union(body, cyl((x1 - 2, 0, zc), (x1, 0, zc), PW_R))      # closed buckets
+    inner = PW_W - 4 + 1
+    for i in range(PW_N):
+        plate = box((PW_X, 0, zc + (9 + PW_R) / 2), (inner, 2, PW_R - 9))
+        lip = box((PW_X, LIP_SIDE * LIP_LEN / 2, zc + PW_R - 1), (inner, LIP_LEN, 2))
+        union(plate, lip)
+        union(body, rotated(plate, 360.0 * i / PW_N, (1, 0, 0), (PW_X, 0, zc)))
+    cut(body, x_hole(PW_X, 0, zc, AXLE_D / 2 + FIX, PW_W))
+    return body
+
+
+def upright_peg_gear(x, zc, n, r_disc, r_tip, phase_deg=0.0):
+    """Gear standing upright on a horizontal (X) axle, pegs pointing outward."""
+    body = cyl((x - GEAR_T / 2, 0, zc), (x + GEAR_T / 2, 0, zc), r_disc)
+    union(body, cyl((x - GEAR_T / 2 - 4, 0, zc), (x + GEAR_T / 2 + 4, 0, zc), 7))  # hub
+    for i in range(n):
+        a = math.radians(phase_deg + 360.0 * i / n)
+        dy, dz = math.cos(a), math.sin(a)
+        union(body, cyl((x, (r_disc - 1) * dy, zc + (r_disc - 1) * dz),
+                        (x, r_tip * dy, zc + r_tip * dz), PIN_D / 2))
+    cut(body, x_hole(x, 0, zc, AXLE_D / 2 + FIX))
+    return body
+
+
+def crown_peg_gear(zface, n, rp, r_disc, pegs_down, phase_deg):
+    """Flat gear on the vertical shaft, pegs pointing up or down."""
+    if pegs_down:
+        body = z_hole(0, 0, zface, zface + GEAR_T, r_disc)
+        za, zb = zface - PEG_LEN, zface + 0.5
+        union(body, z_hole(0, 0, zface + GEAR_T - 0.5, zface + GEAR_T + 4, 9))  # hub
+    else:
+        body = z_hole(0, 0, zface - GEAR_T, zface, r_disc)
+        za, zb = zface - 0.5, zface + PEG_LEN
+        union(body, z_hole(0, 0, zface - GEAR_T - 4, zface - GEAR_T + 0.5, 9))  # hub
+    for i in range(n):
+        a = math.radians(phase_deg + 360.0 * i / n)
+        union(body, z_hole(rp * math.cos(a), rp * math.sin(a), za, zb, PIN_D / 2))
+    cut(body, z_hole(0, 0, zface - 30, zface + 30, SHAFT_D / 2 + FIX))
+    return body
+
+
+def shaft():
+    return z_hole(0, 0, SHAFT_Z0, SHAFT_Z1, SHAFT_D / 2)
+
+
+def shaft_support():
+    body = box((40, 0, 2), (90, 2 * BASIN_Y, 4))                    # base plate
+    union(body, z_hole(0, 0, 3.5, 40, 12))                          # pedestal
+    union(body, box((70, 0, 64), (POST, POST, 120)))                # post
+    union(body, box((35, 0, 121), (70, 20, 6)))                     # arm
+    union(body, z_hole(0, 0, 118, 124, 12))                         # arm ring
+    cut(body, z_hole(0, 0, 20, 41, SHAFT_D / 2 + CLR))              # socket
+    cut(body, z_hole(0, 0, 117, 125, SHAFT_D / 2 + CLR))            # bearing
+    return body
+
+
+def platform():
+    body = z_hole(0, 0, PLATFORM_Z, PLATFORM_Z + 4, PLATFORM_R)
+    union(body, z_hole(0, 0, PLATFORM_Z - 4, PLATFORM_Z + 0.5, 9))
+    cut(body, z_hole(0, 0, PLATFORM_Z - 5, PLATFORM_Z + 5, SHAFT_D / 2 + FIX))
+    return body
+
+
+def cow():
+    z = PLATFORM_Z + 4
+    body = box((COW_R, 0, z + 14), (12, 30, 12))                   # body
+    for dx in (-4, 4):
+        for dy in (-11, 11):
+            union(body, box((COW_R + dx, dy, z + 4.25), (3, 3, 8.5)))   # legs
+    union(body, box((COW_R, 18, z + 21), (9, 9, 9)))               # head
+    for dx in (-3, 3):
+        sx = 1 if dx > 0 else -1
+        union(body, cyl((COW_R + dx, 18, z + 25), (COW_R + dx + 2 * sx, 18, z + 29), 1))  # horns
+    union(body, cyl((COW_R, -15, z + 18), (COW_R, -18, z + 10), 1))  # tail
+    return body
+
+
+def axle(x0, x1, z):
+    return cyl((x0, 0, z), (x1, 0, z), AXLE_D / 2)
+
+
+def crank():
+    z = PADDLE_AXLE_Z
+    body = box((AXLE1_X0 + 5, 0, z + 15), (4, 12, 42))
+    union(body, cyl((AXLE1_X0 + 3.5, 0, z + 30), (AXLE1_X0 - 15, 0, z + 30), 3.5))
+    cut(body, x_hole(AXLE1_X0 + 5, 0, z, AXLE_D / 2 + FIX))
+    return body
+
+
+def pot_drum():
+    z = TOP_AXLE_Z
+    body = cyl((DRUM_HUB_X0, 0, z), (DRUM_HUB_X1, 0, z), CORD_R + 3)        # hub flange
+    union(body, cyl((DRUM_HUB_X1 - 0.5, 0, z), (DRUM_HUB_X1 + 8, 0, z), 7))  # boss
+    ring = cyl((DRUM_RING_X0, 0, z), (DRUM_RING_X1, 0, z), CORD_R + 2)     # open-end flange
+    cut(ring, cyl((DRUM_RING_X0 - 1, 0, z), (DRUM_RING_X1 + 1, 0, z), RUNG_R - RUNG_D / 2))
+    union(body, ring)
+    for i in range(RUNG_N):
+        a = math.radians(360.0 * i / RUNG_N)
+        y, dz = RUNG_R * math.cos(a), RUNG_R * math.sin(a)
+        union(body, cyl((DRUM_RING_X0 + 0.5, y, z + dz), (DRUM_HUB_X0 + 0.5, y, z + dz), RUNG_D / 2))
+    cut(body, cyl((DRUM_HUB_X0 - 1, 0, z), (DRUM_HUB_X1 + 9, 0, z), AXLE_D / 2 + FIX))
+    return body
+
+
+def trough():
+    z = TOP_AXLE_Z
+    x0, x1 = -210.0, DRUM_HUB_X0 - 2          # from the spout end into the drum
+    cx, L = (x0 + x1) / 2, x1 - x0
+    body = box((cx, 0, z + 10), (L, 20, 12))
+    # channel: open at the spout end (x0), closed at the drum end (x1)
+    cut(body, box((cx - 1.5, 0, z + 12), (L - 1, 16, 12)))
+    # leg resting on the pool's left wall
+    leg_h = z + 4.5 - POOL_TOP_Z
+    union(body, box((POOL_X0 + WALL / 2, 11.5, POOL_TOP_Z + leg_h / 2), (WALL, 4, leg_h)))
+    return body
+
+
+def pot():
+    y_c = CORD_R + 1 + POT_D / 2                # pot sits just outside the cord
+    z0 = 191.0
+    body = z_hole(POT_X, y_c, z0, z0 + POT_L, POT_D / 2)
+    cut(body, z_hole(POT_X, y_c, z0 + POT_WALL, z0 + POT_L + 1, POT_D / 2 - POT_WALL))
+    tab_w = (DRUM_HUB_X0 - DRUM_RING_X1) - 2     # fits between the flanges
+    union(body, box((POT_X, CORD_R + 0.5, z0 + 9), (tab_w, 3, 8)))
+    for dx in (-(tab_w / 2 - 2), tab_w / 2 - 2):
+        cut(body, z_hole(POT_X + dx, CORD_R + 0.5, z0 + 4, z0 + 14, 1.1))   # cord holes
+    return body
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+def add_part(root, design, name, body):
+    occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
+    comp = occ.component
+    comp.name = name
+    if design.designType == adsk.fusion.DesignTypes.ParametricDesignType:
+        bf = comp.features.baseFeatures.add()
+        bf.startEdit()
+        comp.bRepBodies.add(body, bf)
+        bf.finishEdit()
+    else:
+        comp.bRepBodies.add(body)
+    try:
+        comp.bRepBodies.item(0).name = name
+    except Exception:
+        pass
+    return occ
+
+
+def run(context):
+    ui = None
+    try:
+        app = adsk.core.Application.get()
+        ui = app.userInterface
+        design = adsk.fusion.Design.cast(app.activeProduct)
+        if not design:
+            ui.messageBox('Open a Fusion design first, then run this script.')
+            return
+        root = design.rootComponent
+
+        parts = [
+            # static frame
+            ('Basin', basin()),
+            ('Pool', pool()),
+            ('Post - paddle axle 1', post(-150, WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
+            ('Post - paddle axle 2', post(-75, WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
+            ('Post - top axle 1', post(-150, POOL_FLOOR_Z + WALL, TOP_AXLE_Z + 10, TOP_AXLE_Z)),
+            ('Post - top axle 2', post(-78, POOL_FLOOR_Z + WALL, TOP_AXLE_Z + 10, TOP_AXLE_Z)),
+            ('Shaft support', shaft_support()),
+            ('Trough', trough()),
+            # group A - turns with the paddle wheel
+            ('Paddle axle', axle(AXLE1_X0, AXLE1_X1, PADDLE_AXLE_Z)),
+            ('Paddle wheel', paddle_wheel()),
+            ('Lower upright gear', upright_peg_gear(G1_X, PADDLE_AXLE_Z, G1_N, G1_R_DISC, G1_R_TIP)),
+            ('Hand crank', crank()),
+            # group B - turns with the vertical shaft
+            ('Vertical shaft', shaft()),
+            ('Lower crown gear', crown_peg_gear(C1_ZFACE, C1_N, C1_RP, C1_R_DISC, True, 180.0 / C1_N)),
+            ('Cow platform', platform()),
+            ('Cow', cow()),
+            ('Upper crown gear', crown_peg_gear(C2_ZFACE, C2_N, C2_RP, C2_R_DISC, False, 180.0 / C2_N)),
+            # group C - turns with the pot drum
+            ('Top axle', axle(AXLE2_X0, AXLE2_X1, TOP_AXLE_Z)),
+            ('Upper upright gear', upright_peg_gear(G2_X, TOP_AXLE_Z, G2_N, G2_R_DISC, G2_R_TIP)),
+            ('Pot drum', pot_drum()),
+            ('Pot (print many)', pot()),
+        ]
+        for name, body in parts:
+            add_part(root, design, name, body)
+
+        loop = 2 * math.pi * CORD_R + 2 * (TOP_AXLE_Z - CHAIN_BOTTOM_Z)
+        n_pots = int(loop // POT_PITCH)
+        ui.messageBox(
+            'Saqiya parts created ({} components).\n\n'
+            'Chain loop length: about {:.0f} mm per cord (2 cords)\n'
+            'Pots to print: {} (one every {:.0f} mm)\n\n'
+            'Next: ground the Basin, add revolute joints for the paddle axle (X), '
+            'vertical shaft (Z) and top axle (X), then Motion Links:\n'
+            '  paddle axle 360 deg -> shaft 120 deg\n'
+            '  shaft 360 deg -> top axle 270 deg'.format(len(parts), loop, n_pots, POT_PITCH))
+    except Exception:
+        if ui:
+            ui.messageBox('Failed:\n{}'.format(traceback.format_exc()))

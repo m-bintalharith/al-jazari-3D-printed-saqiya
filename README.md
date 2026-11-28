@@ -2,6 +2,59 @@
 
 ![Al-Jazari's saqiya, from the Book of Knowledge of Ingenious Mechanical Devices](images/al-jazari-saqiya-manuscript.png)
 
-A 3D-printable model of the animal-driven saqiya (water-raising wheel) described by Ismail al-Jazari in his Book of Knowledge of Ingenious Mechanical Devices (1206).
+A working 3D-printable model of the water-driven saqiya (water-raising wheel) described by Ismail al-Jazari in his Book of Knowledge of Ingenious Mechanical Devices (1206). It is the third of his five water-raising machines, the one with the model cow on top.
 
-The model is being designed in Autodesk Fusion 360. Files, a build script and assembly instructions will be added here soon.
+> 🚧 **Work in progress.** The Fusion 360 generator script is a first draft and has not yet been test-printed.
+
+## How it works
+
+Power travels from the bottom of the drawing to the top:
+
+1. **Paddle wheel**: water runs out of the pool and falls into the scoops of the paddle wheel, turning it.
+2. **Lower gears**: a peg gear on the paddle-wheel axle turns a flat peg gear at the foot of the vertical shaft.
+3. **Cow**: the shaft turns the platform with the cow on it, so it looks as if the cow is driving the machine.
+4. **Upper gears**: a flat peg gear at the top of the shaft turns an upright peg gear on the top axle.
+5. **Chain of pots**: the top axle turns a drum carrying a loop of pots. The pots dip into the pool, rise full, and tip out as they pass over the top.
+6. **Trough**: the lifted water pours into a trough and runs out of the spout.
+
+## Running water
+
+The model is driven by hand-poured water, with no electronics:
+
+- A raised tank or bottle with a small tap feeds the **pool**. The tap sets the speed.
+- All the water ends up in the **basin** at the bottom. Pour it back into the tank to run it again.
+- A **hand crank** on the paddle-wheel axle lets you turn the machine without water for testing.
+- Expect to need about 1–3 L per minute of flow to drive the paddle wheel.
+
+## Generating the parts in Fusion 360
+
+1. Download the `fusion/saqiya_generator` folder.
+2. In Fusion: **Utilities → Add-Ins → Scripts and Add-Ins**, click the **+** next to *My Scripts* and choose that folder.
+3. Open a **new, empty design**, select `saqiya_generator` and click **Run**.
+
+It creates every printable part as its own component in the assembled position. All sizes are settings at the top of the script (in mm).
+
+To animate it, ground the *Basin*, then add revolute joints and motion links:
+
+| Rotating group | Parts | Joint axis |
+|---|---|---|
+| Paddle axle | paddle axle, paddle wheel, lower upright gear, hand crank | X |
+| Vertical shaft | shaft, lower crown gear, cow platform, cow, upper crown gear | Z |
+| Top axle | top axle, upper upright gear, pot drum | X |
+
+- **Motion link 1:** paddle axle 360° → shaft 120° (3 : 1)
+- **Motion link 2:** shaft 360° → top axle 270° (4 : 3)
+
+## Printing and assembly notes
+
+- **Size:** every part fits a 220 × 220 × 250 mm build volume.
+- **Axles:** use a 6 mm steel or brass rod for the two horizontal axles and an 8 mm rod for the vertical shaft. Printed axles also work but flex more.
+- **Clearance:** holes that must turn freely have 0.3 mm clearance per side (`CLR` in the script). Gears, wheels and the drum fit tightly and should be glued to their axles.
+- **Pots:** print about 14. Tie them onto two cords (for example 1 mm braided line) through the holes in their side tabs, about 24 mm apart.
+- **Watertight parts:** print the basin and pool with 3+ walls, or seal them, so they hold water.
+- **Proportions:** the layout follows al-Jazari's drawing, but the sizes were chosen to fit a home 3D printer. They are not his original measurements.
+
+## Sources
+
+- Original manuscript (British Library Or 116), digitised on the [Qatar Digital Library](https://www.qdl.qa/en/archive/81055/vdc_100024003196.0x000069).
+- Donald R. Hill (trans.), *The Book of Knowledge of Ingenious Mechanical Devices*, Reidel, 1974.
