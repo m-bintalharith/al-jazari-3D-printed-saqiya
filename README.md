@@ -6,6 +6,17 @@ A working 3D-printable model of the water-driven saqiya (water-raising wheel) de
 
 > 🚧 **Work in progress.** The Fusion 360 generator script is a first draft and has not yet been test-printed.
 
+## A teaching piece for children
+
+This model is designed as a hands-on teaching piece for children. Watching real water turn the wheels and fill the pots makes these ideas easy to see:
+
+- **Gears:** how the pegs on one wheel push another wheel round, and how gears can turn motion through a right angle.
+- **Gear ratios:** a big gear turned by a small one goes slower but with more force. The model slows down 3 : 1, then 4 : 3.
+- **Energy conversion:** the energy of falling water becomes turning motion, which then lifts water up high.
+- **Islamic engineering history:** al-Jazari was chief engineer at the Artuqid palace in Diyarbakır and recorded his machines in 1206. The hidden water wheel and the model cow show how he combined engineering with a bit of showmanship.
+
+![How the saqiya model works](images/how-it-works.png)
+
 ## How it works
 
 Power travels from the bottom of the drawing to the top:
