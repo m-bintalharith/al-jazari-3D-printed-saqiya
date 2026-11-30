@@ -28,6 +28,16 @@ Power travels from the bottom of the drawing to the top:
 5. **Chain of pots**: the top axle turns a drum carrying a loop of pots. The pots dip into the pool, rise full, and tip out as they pass over the top.
 6. **Trough**: the lifted water pours into a trough and runs out of the spout.
 
+## In real life
+
+Al-Jazari describes a copper pool, with the water wheel hidden in a chamber underneath and the visible machinery (and the model cow) above. He doesn't record exactly where the pool's water came from, so the drawing below shows one simple, possible setting:
+
+- A small ditch takes water from a stream on gently sloping ground and leads it into the pool.
+- The water falls into the hidden chamber, turns the scoop wheel, and flows back to the stream further down the slope.
+- The chain of pots lifts water from the pool into a raised channel that carries it to a garden and fountain.
+
+![A possible real-life setting for the saqiya](images/real-life-setting.png)
+
 ## Running water
 
 The model is driven by hand-poured water, with no electronics:
