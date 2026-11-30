@@ -70,6 +70,12 @@ To animate it, ground the *Basin*, then add revolute joints and motion links:
 ## Printing and assembly notes
 
 - **Size:** every part fits a 220 × 220 × 250 mm build volume.
+- **Fitting the frame together:** the static parts locate themselves, so the axles line up without measuring:
+  - The pool's four legs and the two paddle-axle posts drop into raised sockets on the basin floor.
+  - The two top-axle posts drop into sockets on the pool floor.
+  - The trough's leg slots into a notch in the top of the pool's left wall, and the garden cup hooks over the same wall.
+  - The shaft support hooks over the basin's right wall with two clips.
+  - A dab of waterproof glue (e.g. epoxy) in the sockets makes it permanent; leave it out if you want to take the model apart.
 - **Axles:** use a 6 mm steel or brass rod for the two horizontal axles and an 8 mm rod for the vertical shaft. Printed axles also work but flex more.
 - **Clearance:** holes that must turn freely have 0.3 mm clearance per side (`CLR` in the script). Gears, wheels and the drum fit tightly and should be glued to their axles.
 - **Pots:** print about 14. Tie them onto two cords (for example 1 mm braided line) through the holes in their side tabs, about 24 mm apart.

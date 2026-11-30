@@ -33,6 +33,7 @@ CLR = 0.3          # clearance PER SIDE on holes that must turn freely
 AXLE_D = 6.0       # horizontal axles (6 mm steel/brass rod recommended)
 SHAFT_D = 8.0      # vertical shaft (8 mm rod recommended)
 FIX = 0.05         # extra per side on holes fixed to an axle (glue them)
+TROUGH_LEG_Y = 11.5
 PIN_D = 5.0        # gear pegs
 
 # Base tank (catches all water) - sits on the table
@@ -86,6 +87,14 @@ CHAIN_BOTTOM_Z = 145.0                           # lowest point of the loop
 # Posts
 POST = 12.0
 FOOT = 20.0
+PADDLE_POST_XS = (-150.0, -75.0)   # stand in the basin
+TOP_POST_XS = (-150.0, -78.0)      # stand on the pool floor
+
+# Locating sockets (raised rims the legs and post feet drop into)
+SOCKET_H = 4.0     # rim height
+SOCKET_W = 2.0     # rim thickness
+POOL_LEG = 8.0
+SLOT_DEPTH = 5.0   # slot in the pool wall for the trough's leg
 
 # ---------------------------------------------------------------------------
 # Geometry helpers (Temporary B-Rep: no sketches needed)
@@ -117,6 +126,10 @@ def box(center, size, xdir=(1, 0, 0), ydir=(0, 1, 0)):
         P(*center), V(*xdir), V(*ydir),
         size[0] / 10.0, size[1] / 10.0, size[2] / 10.0)
     return tbm().createBox(obb)
+
+
+def box_span(x0, x1, y0, y1, z0, z1):
+    return box(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0))
 
 
 def union(a, b):
@@ -157,17 +170,40 @@ def open_box(x0, x1, y, z0, z1, wall):
     return cut(outer, inner)
 
 
+def socket_rim(x, y, z, size):
+    """Square rim on a floor at height z; a part of the given footprint drops in."""
+    inner = size + 2 * CLR
+    outer = inner + 2 * SOCKET_W
+    rim = box((x, y, z + SOCKET_H / 2 - 0.25), (outer, outer, SOCKET_H + 0.5))
+    return cut(rim, box((x, y, z + SOCKET_H / 2), (inner, inner, SOCKET_H + 2)))
+
+
+def pool_leg_positions():
+    return [(lx, ly) for lx in (POOL_X0 + 4, POOL_X1 - 4)
+            for ly in (-POOL_Y + 4, POOL_Y - 4)]
+
+
 def basin():
-    return open_box(BASIN_X0, BASIN_X1, BASIN_Y, 0, BASIN_H, WALL)
+    body = open_box(BASIN_X0, BASIN_X1, BASIN_Y, 0, BASIN_H, WALL)
+    for lx, ly in pool_leg_positions():
+        union(body, socket_rim(lx, ly, WALL, POOL_LEG))
+    for px in PADDLE_POST_XS:
+        union(body, socket_rim(px, 0, WALL, FOOT))
+    return body
 
 
 def pool():
     body = open_box(POOL_X0, POOL_X1, POOL_Y, POOL_FLOOR_Z, POOL_TOP_Z, WALL)
     # legs down to the basin floor
-    for lx in (POOL_X0 + 4, POOL_X1 - 4):
-        for ly in (-POOL_Y + 4, POOL_Y - 4):
-            h = POOL_FLOOR_Z + 0.5 - WALL
-            union(body, box((lx, ly, WALL + h / 2), (8, 8, h)))
+    for lx, ly in pool_leg_positions():
+        h = POOL_FLOOR_Z + 0.5 - WALL
+        union(body, box((lx, ly, WALL + h / 2), (POOL_LEG, POOL_LEG, h)))
+    # sockets for the top-axle posts
+    for px in TOP_POST_XS:
+        union(body, socket_rim(px, 0, POOL_FLOOR_Z + WALL, FOOT))
+    # slot in the left wall for the trough's leg
+    cut(body, box((POOL_X0 + WALL / 2, TROUGH_LEG_Y, POOL_TOP_Z - SLOT_DEPTH / 2 + 1),
+                  (WALL + 2, 4 + 2 * CLR, SLOT_DEPTH + 2)))
     # outlet nozzle under the floor
     union(body, z_hole(OUTLET_X, OUTLET_Y, POOL_FLOOR_Z - 6, POOL_FLOOR_Z + 0.5, OUTLET_D / 2 + 2))
     cut(body, z_hole(OUTLET_X, OUTLET_Y, POOL_FLOOR_Z - 7, POOL_FLOOR_Z + WALL + 1, OUTLET_D / 2))
@@ -260,6 +296,13 @@ def shaft_support():
     union(body, box((70, 0, 64), (POST, POST, 120)))                # post
     union(body, box((35, 0, 121), (70, 20, 6)))                     # arm
     union(body, z_hole(0, 0, 118, 124, 12))                         # arm ring
+    # two hooks over the basin's right wall keep the support in place
+    w_out = BASIN_X1                 # basin wall: x from w_out - WALL to w_out
+    top = BASIN_H + CLR              # underside of the hook's top bar
+    for hy in (-40, 40):
+        union(body, box_span(w_out + CLR, w_out + CLR + 3, hy - 10, hy + 10, 3.5, top + 3))  # upright
+        union(body, box_span(w_out - WALL - CLR - 2, w_out + CLR + 3, hy - 10, hy + 10, top, top + 3))  # top bar
+        union(body, box_span(w_out - WALL - CLR - 2, w_out - WALL - CLR, hy - 10, hy + 10, top - 6, top + 3))  # inner lip
     cut(body, z_hole(0, 0, 20, 41, SHAFT_D / 2 + CLR))              # socket
     cut(body, z_hole(0, 0, 117, 125, SHAFT_D / 2 + CLR))            # bearing
     return body
@@ -321,8 +364,10 @@ def trough():
     # channel: open at the spout end (x0), closed at the drum end (x1)
     cut(body, box((cx - 1.5, 0, z + 12), (L - 1, 16, 12)))
     # leg resting on the pool's left wall
-    leg_h = z + 4.5 - POOL_TOP_Z
-    union(body, box((POOL_X0 + WALL / 2, 11.5, POOL_TOP_Z + leg_h / 2), (WALL, 4, leg_h)))
+    leg_z0 = POOL_TOP_Z - SLOT_DEPTH          # sits in the slot in the pool wall
+    leg_h = z + 4.5 - leg_z0
+    union(body, box((POOL_X0 + WALL / 2, TROUGH_LEG_Y, leg_z0 + leg_h / 2),
+                    (WALL - 2 * CLR, 4, leg_h)))
     return body
 
 
@@ -374,10 +419,10 @@ def run(context):
             # static frame
             ('Basin', basin()),
             ('Pool', pool()),
-            ('Post - paddle axle 1', post(-150, WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
-            ('Post - paddle axle 2', post(-75, WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
-            ('Post - top axle 1', post(-150, POOL_FLOOR_Z + WALL, TOP_AXLE_Z + 10, TOP_AXLE_Z)),
-            ('Post - top axle 2', post(-78, POOL_FLOOR_Z + WALL, TOP_AXLE_Z + 10, TOP_AXLE_Z)),
+            ('Post - paddle axle 1', post(PADDLE_POST_XS[0], WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
+            ('Post - paddle axle 2', post(PADDLE_POST_XS[1], WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
+            ('Post - top axle 1', post(TOP_POST_XS[0], POOL_FLOOR_Z + WALL, TOP_AXLE_Z + 10, TOP_AXLE_Z)),
+            ('Post - top axle 2', post(TOP_POST_XS[1], POOL_FLOOR_Z + WALL, TOP_AXLE_Z + 10, TOP_AXLE_Z)),
             ('Shaft support', shaft_support()),
             ('Trough', trough()),
             ('Garden cup', garden_cup()),
