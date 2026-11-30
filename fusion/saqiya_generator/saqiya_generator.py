@@ -61,11 +61,15 @@ G2_X, G2_N, G2_R_DISC, G2_R_TIP = -30.0, 16, 33.0, 45.0
 TOP_AXLE_Z = C2_ZFACE + 1.5 + G2_R_TIP          # 231.5
 AXLE2_X0, AXLE2_X1 = -168.0, -20.0
 
-# Pool (fed by your raised tank; pots dip into it; outlet drives the wheel)
+# Pool (fed by your supply tank; pots dip into it; outlet drives the wheel)
 POOL_X0, POOL_X1, POOL_Y = -205.0, -60.0, 55.0
 POOL_FLOOR_Z, POOL_TOP_Z = 130.0, 165.0
 OUTLET_X, OUTLET_Y, OUTLET_D = PW_X, 25.0, 8.0   # drops water on the wheel
 OVERFLOW_Z = 158.0                               # max water level
+INLET_X, INLET_W, INLET_L = -95.0, 16.0, 30.0    # inlet chute on the front wall
+
+# Garden cup: hangs on the pool's left wall and catches the lifted water
+CUP_X0, CUP_X1, CUP_Y, CUP_H = -255.0, -207.0, 25.0, 30.0
 
 # Pot drum (lantern wheel, open on the far side so the trough can enter)
 DRUM_HUB_X0, DRUM_HUB_X1 = -168.0, -165.0
@@ -170,6 +174,26 @@ def pool():
     # overflow notch on the right wall (spills into the basin)
     cut(body, box((POOL_X1 - WALL / 2, -40, (OVERFLOW_Z + POOL_TOP_Z + 2) / 2),
                   (WALL + 2, 10, POOL_TOP_Z + 2 - OVERFLOW_Z)))
+    # inlet chute on the front wall: pour or pipe the supply water in here
+    y_out = -POOL_Y - INLET_L + 6          # outer end, outside the pool
+    y_in = -POOL_Y + 6                     # inner end, over the water
+    union(body, box((INLET_X, (y_out + y_in) / 2, POOL_TOP_Z + 2),
+                    (INLET_W, y_in - y_out, 8)))
+    cut(body, box((INLET_X, (y_out + 2 + y_in + 1) / 2, POOL_TOP_Z + 5),
+                  (INLET_W - 4, y_in + 1 - y_out - 2, 8)))
+    return body
+
+
+def garden_cup():
+    """Planter that hangs on the pool's left wall, under the trough's spout."""
+    z0 = POOL_TOP_Z + 1
+    cx = (CUP_X0 + CUP_X1) / 2
+    body = box((cx, 0, z0 + CUP_H / 2), (CUP_X1 - CUP_X0, 2 * CUP_Y, CUP_H))
+    cut(body, box((cx, 0, z0 + 2 + CUP_H / 2), (CUP_X1 - CUP_X0 - 4, 2 * CUP_Y - 4, CUP_H)))
+    # hook over the wall (kept clear of the trough's leg)
+    hx0, hx1 = CUP_X1 - 1, POOL_X0 + WALL + 2.1
+    union(body, box(((hx0 + hx1) / 2, -5, POOL_TOP_Z + 1.5), (hx1 - hx0, 20, 3)))
+    union(body, box((hx1 - 1, -5, POOL_TOP_Z - 3), (2, 20, 9)))
     return body
 
 
@@ -356,6 +380,7 @@ def run(context):
             ('Post - top axle 2', post(-78, POOL_FLOOR_Z + WALL, TOP_AXLE_Z + 10, TOP_AXLE_Z)),
             ('Shaft support', shaft_support()),
             ('Trough', trough()),
+            ('Garden cup', garden_cup()),
             # group A - turns with the paddle wheel
             ('Paddle axle', axle(AXLE1_X0, AXLE1_X1, PADDLE_AXLE_Z)),
             ('Paddle wheel', paddle_wheel()),

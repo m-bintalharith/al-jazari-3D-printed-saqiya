@@ -26,7 +26,7 @@ Power travels from the bottom of the drawing to the top:
 3. **Cow**: the shaft turns the platform with the cow on it, so it looks as if the cow is driving the machine.
 4. **Upper gears**: a flat peg gear at the top of the shaft turns an upright peg gear on the top axle.
 5. **Chain of pots**: the top axle turns a drum carrying a loop of pots. The pots dip into the pool, rise full, and tip out as they pass over the top.
-6. **Trough**: the lifted water pours into a trough and runs out of the spout.
+6. **Trough**: the lifted water pours into a trough and runs out of the spout into the **garden cup**, which hangs on the pool's left wall. The cup ends up higher than the water supply, so you can see the water has really been lifted.
 
 ## In real life
 
@@ -42,8 +42,9 @@ Al-Jazari describes a copper pool, with the water wheel hidden in a chamber unde
 
 The model is driven by hand-poured water, with no electronics:
 
-- A raised tank or bottle with a small tap feeds the **pool**. The tap sets the speed.
-- All the water ends up in the **basin** at the bottom. Pour it back into the tank to run it again.
+- A supply tank or bottle with a small tap stands **beside the pool**, like a river next to the machine. It only needs to be a little higher than the pool's rim.
+- A tube from the tap pours into the **inlet chute** on the pool's front wall. The tap sets the speed.
+- The water that turns the wheel falls into the **basin** at the bottom. The lifted water collects in the **garden cup**. Pour both back into the tank to run it again.
 - A **hand crank** on the paddle-wheel axle lets you turn the machine without water for testing.
 - Expect to need about 1–3 L per minute of flow to drive the paddle wheel.
 
@@ -51,7 +52,7 @@ The model is driven by hand-poured water, with no electronics:
 
 1. Download the `fusion/saqiya_generator` folder.
 2. In Fusion: **Utilities → Add-Ins → Scripts and Add-Ins**, click the **+** next to *My Scripts* and choose that folder.
-3. Open a **new, empty design**, select `saqiya_generator` and click **Run**.
+3. Open a **new, empty Hybrid design** (units: mm), select `saqiya_generator` and click **Run**.
 
 It creates every printable part as its own component in the assembled position. All sizes are settings at the top of the script (in mm).
 
