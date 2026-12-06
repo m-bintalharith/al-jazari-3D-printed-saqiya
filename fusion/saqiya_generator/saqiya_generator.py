@@ -37,7 +37,7 @@ TROUGH_LEG_Y = 11.5
 PIN_D = 5.0        # gear pegs
 
 # Base tank (catches all water) - sits on the table
-BASIN_X0, BASIN_X1, BASIN_Y, BASIN_H, WALL = -215.0, -5.0, 65.0, 40.0, 3.0
+BASIN_X0, BASIN_X1, BASIN_Y, BASIN_H, WALL = -215.0, -14.0, 65.0, 40.0, 3.0
 
 # Paddle (scoop) wheel and its axle
 PADDLE_AXLE_Z = 75.0
@@ -46,8 +46,9 @@ LIP_LEN = 12.0     # length of each scoop's lip
 LIP_SIDE = -1      # flip to +1 if the scoops face the wrong way
 AXLE1_X0, AXLE1_X1 = -236.0, -38.0
 
-# Lower gear pair (3 : 1 reduction)
-G1_X, G1_N, G1_R_DISC, G1_R_TIP = -48.0, 8, 9.0, 21.0
+# Lower gear pair (3 : 1 reduction) - slimmer, shorter pegs so they never clash
+LOWER_PIN_D, C1_PEG_LEN = 4.0, 8.0
+G1_X, G1_N, G1_R_DISC, G1_R_TIP = -48.0, 8, 9.0, 20.0
 C1_ZFACE, C1_N, C1_RP, C1_R_DISC = 97.5, 24, 48.0, 54.0   # pegs point down
 GEAR_T, PEG_LEN = 5.0, 12.0
 
@@ -256,7 +257,7 @@ def paddle_wheel():
     return body
 
 
-def upright_peg_gear(x, zc, n, r_disc, r_tip, phase_deg=0.0):
+def upright_peg_gear(x, zc, n, r_disc, r_tip, phase_deg=0.0, pin_d=PIN_D):
     """Gear standing upright on a horizontal (X) axle, pegs pointing outward."""
     body = cyl((x - GEAR_T / 2, 0, zc), (x + GEAR_T / 2, 0, zc), r_disc)
     union(body, cyl((x - GEAR_T / 2 - 4, 0, zc), (x + GEAR_T / 2 + 4, 0, zc), 7))  # hub
@@ -264,24 +265,24 @@ def upright_peg_gear(x, zc, n, r_disc, r_tip, phase_deg=0.0):
         a = math.radians(phase_deg + 360.0 * i / n)
         dy, dz = math.cos(a), math.sin(a)
         union(body, cyl((x, (r_disc - 1) * dy, zc + (r_disc - 1) * dz),
-                        (x, r_tip * dy, zc + r_tip * dz), PIN_D / 2))
+                        (x, r_tip * dy, zc + r_tip * dz), pin_d / 2))
     cut(body, x_hole(x, 0, zc, AXLE_D / 2 + FIX))
     return body
 
 
-def crown_peg_gear(zface, n, rp, r_disc, pegs_down, phase_deg):
+def crown_peg_gear(zface, n, rp, r_disc, pegs_down, phase_deg, pin_d=PIN_D, peg_len=PEG_LEN):
     """Flat gear on the vertical shaft, pegs pointing up or down."""
     if pegs_down:
         body = z_hole(0, 0, zface, zface + GEAR_T, r_disc)
-        za, zb = zface - PEG_LEN, zface + 0.5
+        za, zb = zface - peg_len, zface + 0.5
         union(body, z_hole(0, 0, zface + GEAR_T - 0.5, zface + GEAR_T + 4, 9))  # hub
     else:
         body = z_hole(0, 0, zface - GEAR_T, zface, r_disc)
-        za, zb = zface - 0.5, zface + PEG_LEN
+        za, zb = zface - 0.5, zface + peg_len
         union(body, z_hole(0, 0, zface - GEAR_T - 4, zface - GEAR_T + 0.5, 9))  # hub
     for i in range(n):
         a = math.radians(phase_deg + 360.0 * i / n)
-        union(body, z_hole(rp * math.cos(a), rp * math.sin(a), za, zb, PIN_D / 2))
+        union(body, z_hole(rp * math.cos(a), rp * math.sin(a), za, zb, pin_d / 2))
     cut(body, z_hole(0, 0, zface - 30, zface + 30, SHAFT_D / 2 + FIX))
     return body
 
@@ -291,7 +292,7 @@ def shaft():
 
 
 def shaft_support():
-    body = box((40, 0, 2), (90, 2 * BASIN_Y, 4))                    # base plate
+    body = box_span(BASIN_X1, 85, -BASIN_Y, BASIN_Y, 0, 4)          # base plate
     union(body, z_hole(0, 0, 3.5, 40, 12))                          # pedestal
     union(body, box((70, 0, 64), (POST, POST, 120)))                # post
     union(body, box((35, 0, 121), (70, 20, 6)))                     # arm
@@ -429,11 +430,13 @@ def run(context):
             # group A - turns with the paddle wheel
             ('Paddle axle', axle(AXLE1_X0, AXLE1_X1, PADDLE_AXLE_Z)),
             ('Paddle wheel', paddle_wheel()),
-            ('Lower upright gear', upright_peg_gear(G1_X, PADDLE_AXLE_Z, G1_N, G1_R_DISC, G1_R_TIP)),
+            ('Lower upright gear', upright_peg_gear(G1_X, PADDLE_AXLE_Z, G1_N, G1_R_DISC, G1_R_TIP,
+                                                     pin_d=LOWER_PIN_D)),
             ('Hand crank', crank()),
             # group B - turns with the vertical shaft
             ('Vertical shaft', shaft()),
-            ('Lower crown gear', crown_peg_gear(C1_ZFACE, C1_N, C1_RP, C1_R_DISC, True, 180.0 / C1_N)),
+            ('Lower crown gear', crown_peg_gear(C1_ZFACE, C1_N, C1_RP, C1_R_DISC, True, 180.0 / C1_N,
+                                                 pin_d=LOWER_PIN_D, peg_len=C1_PEG_LEN)),
             ('Cow platform', platform()),
             ('Cow', cow()),
             ('Upper crown gear', crown_peg_gear(C2_ZFACE, C2_N, C2_RP, C2_R_DISC, False, 180.0 / C2_N)),
