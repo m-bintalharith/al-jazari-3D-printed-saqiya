@@ -38,6 +38,7 @@ PIN_D = 5.0        # gear pegs
 
 # Base tank (catches all water) - sits on the table
 BASIN_X0, BASIN_X1, BASIN_Y, BASIN_H, WALL = -215.0, -14.0, 65.0, 40.0, 3.0
+BASIN_SPLIT_X, BASIN_LAP = -110.0, 10.0   # basin prints in two halves, joined with an overlap
 
 # Paddle (scoop) wheel and its axle
 PADDLE_AXLE_Z = 75.0
@@ -76,13 +77,14 @@ CUP_X0, CUP_X1, CUP_Y, CUP_H = -255.0, -207.0, 25.0, 30.0
 # Pot drum (lantern wheel, open on the far side so the trough can enter)
 DRUM_HUB_X0, DRUM_HUB_X1 = -168.0, -165.0
 DRUM_RING_X0, DRUM_RING_X1 = -197.0, -195.0
-RUNG_R, RUNG_D, RUNG_N = 26.0, 4.0, 10
+RUNG_R, RUNG_D, RUNG_N = 26.0, 4.0, 8    # 8 rungs = 22 mm apart at the cord, like sprocket teeth
 CORD_R = RUNG_R + RUNG_D / 2                     # 28
 POT_X = (DRUM_RING_X1 + DRUM_HUB_X0) / 2         # -181.5
 
 # Pots
 POT_D, POT_L, POT_WALL = 14.0, 18.0, 1.5
-POT_PITCH = 24.0
+POT_PITCH = 2 * math.pi * (RUNG_R + RUNG_D / 2) / RUNG_N   # pots match the rung spacing (22 mm)
+LUG_DEPTH = 4.5    # lug on each pot's tab that drops between two rungs
 CHAIN_BOTTOM_Z = 145.0                           # lowest point of the loop
 
 # Posts
@@ -182,6 +184,25 @@ def socket_rim(x, y, z, size):
 def pool_leg_positions():
     return [(lx, ly) for lx in (POOL_X0 + 4, POOL_X1 - 4)
             for ly in (-POOL_Y + 4, POOL_Y - 4)]
+
+
+def basin_halves():
+    """The basin cut in two at BASIN_SPLIT_X. The right half carries a U-shaped
+    lip that slides inside the left half, giving a glued, sealed overlap joint."""
+    full = basin()
+    left = cut(tbm().copy(full), box_span(BASIN_SPLIT_X, BASIN_X1 + 5, -BASIN_Y - 5, BASIN_Y + 5, -5, BASIN_H + 5))
+    right = cut(tbm().copy(full), box_span(BASIN_X0 - 5, BASIN_SPLIT_X, -BASIN_Y - 5, BASIN_Y + 5, -5, BASIN_H + 5))
+    x0, x1 = BASIN_SPLIT_X - BASIN_LAP, BASIN_SPLIT_X + 0.01
+    yi = BASIN_Y - WALL - CLR          # gap to the left half's inner walls
+    t = 1.6                            # lip thickness
+    union(right, box_span(x0, x1, -yi, yi, WALL, WALL + t))                  # floor lip
+    for sgn in (-1, 1):
+        y_a, y_b = sorted((sgn * yi, sgn * (yi - t)))
+        union(right, box_span(x0, x1, y_a, y_b, WALL, BASIN_H))              # wall lips
+        y_c, y_d = sorted((sgn * (yi - t), sgn * (BASIN_Y - WALL + 0.5)))
+        union(right, box_span(BASIN_SPLIT_X, BASIN_SPLIT_X + 3, y_c, y_d, WALL, BASIN_H))  # roots
+    union(right, box_span(BASIN_SPLIT_X, BASIN_SPLIT_X + 3, -yi, yi, WALL - 0.5, WALL + t))
+    return left, right
 
 
 def basin():
@@ -381,6 +402,8 @@ def pot():
     union(body, box((POT_X, CORD_R + 0.5, z0 + 9), (tab_w, 3, 8)))
     for dx in (-(tab_w / 2 - 2), tab_w / 2 - 2):
         cut(body, z_hole(POT_X + dx, CORD_R + 0.5, z0 + 4, z0 + 14, 1.1))   # cord holes
+    # lug: drops between two rungs of the drum so the rungs push the chain round
+    union(body, box_span(POT_X - 7, POT_X + 7, CORD_R - LUG_DEPTH, CORD_R + 1, z0 + 5, z0 + 13))
     return body
 
 
@@ -388,20 +411,27 @@ def pot():
 # Main
 # ---------------------------------------------------------------------------
 def add_part(root, design, name, body):
+    """body may be one body, or a list of (body name, body) to keep in one component."""
+    items = body if isinstance(body, list) else [(name, body)]
     occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
     comp = occ.component
     comp.name = name
-    if design.designType == adsk.fusion.DesignTypes.ParametricDesignType:
+    parametric = design.designType == adsk.fusion.DesignTypes.ParametricDesignType
+    bf = None
+    if parametric:
         bf = comp.features.baseFeatures.add()
         bf.startEdit()
-        comp.bRepBodies.add(body, bf)
+    for i, (bname, b) in enumerate(items):
+        if parametric:
+            comp.bRepBodies.add(b, bf)
+        else:
+            comp.bRepBodies.add(b)
+        try:
+            comp.bRepBodies.item(i).name = bname
+        except Exception:
+            pass
+    if parametric:
         bf.finishEdit()
-    else:
-        comp.bRepBodies.add(body)
-    try:
-        comp.bRepBodies.item(0).name = name
-    except Exception:
-        pass
     return occ
 
 
@@ -418,7 +448,7 @@ def run(context):
 
         parts = [
             # static frame
-            ('Basin', basin()),
+            ('Basin', list(zip(('Basin - left half', 'Basin - right half'), basin_halves()))),
             ('Pool', pool()),
             ('Post - paddle axle 1', post(PADDLE_POST_XS[0], WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
             ('Post - paddle axle 2', post(PADDLE_POST_XS[1], WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
@@ -450,11 +480,12 @@ def run(context):
             add_part(root, design, name, body)
 
         loop = 2 * math.pi * CORD_R + 2 * (TOP_AXLE_Z - CHAIN_BOTTOM_Z)
-        n_pots = int(loop // POT_PITCH)
+        n_pots = int(round(loop / POT_PITCH))
+        loop = n_pots * POT_PITCH          # whole number of pots, so the chain fits the rungs
         ui.messageBox(
             'Saqiya parts created ({} components).\n\n'
             'Chain loop length: about {:.0f} mm per cord (2 cords)\n'
-            'Pots to print: {} (one every {:.0f} mm)\n\n'
+            'Pots to print: {} (one every {:.0f} mm, to match the drum rungs)\n\n'
             'Next: ground the Basin, add revolute joints for the paddle axle (X), '
             'vertical shaft (Z) and top axle (X), then Motion Links:\n'
             '  paddle axle 360 deg -> shaft 120 deg\n'
