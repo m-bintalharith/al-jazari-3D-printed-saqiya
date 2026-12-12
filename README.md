@@ -4,7 +4,13 @@
 
 A working 3D-printable model of the water-driven saqiya (water-raising wheel) described by Ismail al-Jazari in his Book of Knowledge of Ingenious Mechanical Devices (1206). It is the third of his five water-raising machines, the one with the model cow on top.
 
-> 🚧 **Work in progress.** The Fusion 360 generator script is a first draft and has not yet been test-printed.
+> 🚧 **Work in progress.** The Fusion 360 model is complete and animated, but has not yet been test-printed.
+
+### The model in motion
+
+![The Fusion 360 model turning: paddle wheel (red), shaft with the cow (blue) and pot drum (green)](images/saqiya-animation.gif)
+
+Turning the paddle wheel (red) drives the vertical shaft with the cow (blue), which drives the pot drum (green).
 
 ## A teaching piece for children
 
