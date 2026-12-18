@@ -85,7 +85,7 @@ POT_X = (DRUM_RING_X1 + DRUM_HUB_X0) / 2         # -181.5
 POT_D, POT_L, POT_WALL = 14.0, 18.0, 1.5
 POT_PITCH = 2 * math.pi * (RUNG_R + RUNG_D / 2) / RUNG_N   # pots match the rung spacing (22 mm)
 LUG_DEPTH = 4.5    # lug on each pot's tab that drops between two rungs
-CHAIN_BOTTOM_Z = 145.0                           # lowest point of the loop
+CHAIN_BOTTOM_Z = 148.0                           # lowest point of the loop (pool floor is at 133, water up to 158)
 
 # Posts
 POST = 12.0
@@ -479,7 +479,8 @@ def run(context):
         for name, body in parts:
             add_part(root, design, name, body)
 
-        loop = 2 * math.pi * CORD_R + 2 * (TOP_AXLE_Z - CHAIN_BOTTOM_Z)
+        # half-circle over the drum + two straight runs + a curve at the bottom of the same size
+        loop = 2 * math.pi * CORD_R + 2 * (TOP_AXLE_Z - (CHAIN_BOTTOM_Z + CORD_R))
         n_pots = int(round(loop / POT_PITCH))
         loop = n_pots * POT_PITCH          # whole number of pots, so the chain fits the rungs
         ui.messageBox(
