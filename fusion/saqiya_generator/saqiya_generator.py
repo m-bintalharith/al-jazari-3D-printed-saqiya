@@ -17,6 +17,11 @@ All dimensions are in millimetres. The layout follows the manuscript
 illustration; the sizes were chosen to fit a 220 x 220 x 250 mm printer,
 they are not al-Jazari's own measurements.
 
+SCALE shrinks or enlarges the whole model. The dimensions below are written
+for full size (SCALE = 1.0); the script scales them as it builds. A few things
+are real sizes that never scale: the clearances, the rod diameters, the cord
+holes and the minimum wall/leg thicknesses (see "Real sizes").
+
 Coordinates: X = left/right (machine runs along -X), Y = front/back, Z = up.
 Origin = centre of the vertical shaft at table level.
 """
@@ -27,18 +32,44 @@ import traceback
 import math
 
 # ---------------------------------------------------------------------------
-# SETTINGS (mm)
+# SCALE
 # ---------------------------------------------------------------------------
-CLR = 0.3          # clearance PER SIDE on holes that must turn freely
-AXLE_D = 6.0       # horizontal axles (6 mm steel/brass rod recommended)
-SHAFT_D = 8.0      # vertical shaft (8 mm rod recommended)
-FIX = 0.05         # extra per side on holes fixed to an axle (glue them)
+SCALE = 0.75       # 1.0 = full size (~50 h of printing); 0.75 = ~22-25 h
+
+# ---------------------------------------------------------------------------
+# Real sizes (mm) - these do NOT scale
+# ---------------------------------------------------------------------------
+CLR_REAL = 0.3         # clearance PER SIDE on holes that must turn freely
+FIX_REAL = 0.05        # extra per side on holes fixed to an axle (glue them)
+AXLE_ROD = 5.0         # horizontal axles: steel/brass rod diameter you will use
+SHAFT_ROD = 6.0        # vertical shaft: rod diameter you will use
+CORD_HOLE = 2.2        # holes in the pots for the cord
+MIN_WALL = 1.2         # thinnest wall (pots)
+MIN_THIN_WALL = 2.0    # trough, inlet chute and garden cup walls
+MIN_LEG = 2.5          # thinnest leg / peg (the cow's legs)
+MIN_HORN = 2.0         # cow's horns and tail
+MIN_OUTLET = 7.0       # hole in the pool floor that drops water on the wheel
+
+
+def A(mm):
+    """Convert a real size in mm to full-size design units (undo SCALE)."""
+    return mm / SCALE
+
+
+# ---------------------------------------------------------------------------
+# SETTINGS (full-size mm; the script multiplies these by SCALE)
+# ---------------------------------------------------------------------------
+CLR = A(CLR_REAL)
+FIX = A(FIX_REAL)
+AXLE_D = A(AXLE_ROD)
+SHAFT_D = A(SHAFT_ROD)
 TROUGH_LEG_Y = 11.5
 PIN_D = 5.0        # gear pegs
 
 # Base tank (catches all water) - sits on the table
 BASIN_X0, BASIN_X1, BASIN_Y, BASIN_H, WALL = -215.0, -14.0, 65.0, 40.0, 3.0
-BASIN_SPLIT_X, BASIN_LAP = -110.0, 10.0   # basin prints in two halves, joined with an overlap
+BASIN_SPLIT_X, BASIN_LAP = -110.0, 10.0   # used only if the basin is too long for the printer
+PRINT_BED = 220.0                          # real mm; the basin is split if it doesn't fit
 
 # Paddle (scoop) wheel and its axle
 PADDLE_AXLE_Z = 75.0
@@ -67,7 +98,8 @@ AXLE2_X0, AXLE2_X1 = -168.0, -20.0
 # Pool (fed by your supply tank; pots dip into it; outlet drives the wheel)
 POOL_X0, POOL_X1, POOL_Y = -205.0, -60.0, 55.0
 POOL_FLOOR_Z, POOL_TOP_Z = 130.0, 165.0
-OUTLET_X, OUTLET_Y, OUTLET_D = PW_X, 25.0, 8.0   # drops water on the wheel
+OUTLET_X, OUTLET_Y = PW_X, 25.0
+OUTLET_D = max(8.0, A(MIN_OUTLET))               # drops water on the wheel
 OVERFLOW_Z = 158.0                               # max water level
 INLET_X, INLET_W, INLET_L = -95.0, 16.0, 30.0    # inlet chute on the front wall
 
@@ -82,10 +114,15 @@ CORD_R = RUNG_R + RUNG_D / 2                     # 28
 POT_X = (DRUM_RING_X1 + DRUM_HUB_X0) / 2         # -181.5
 
 # Pots
-POT_D, POT_L, POT_WALL = 14.0, 18.0, 1.5
-POT_PITCH = 2 * math.pi * (RUNG_R + RUNG_D / 2) / RUNG_N   # pots match the rung spacing (22 mm)
+POT_D, POT_L = 14.0, 18.0
+POT_WALL = max(1.5, A(MIN_WALL))
+THIN_WALL = max(2.0, A(MIN_THIN_WALL))
+TAB_T = max(3.0, A(CORD_HOLE + 2.0))                  # at least 1 mm of plastic each side of the cord holes
+CORD_Y = CORD_R + TAB_T / 2                            # where the cords run when wrapped on the drum
+POT_PITCH = 2 * CORD_Y * math.sin(math.pi / RUNG_N)    # pot spacing = rung spacing at the cords
+POT_REACH = TAB_T / 2 - 1 + POT_D                      # how far a pot sticks out beyond its cords
+CHAIN_BOTTOM_Z = POOL_FLOOR_Z + WALL + 2 + POT_REACH   # lowest cord point: pots clear the pool floor
 LUG_DEPTH = 4.5    # lug on each pot's tab that drops between two rungs
-CHAIN_BOTTOM_Z = 148.0                           # lowest point of the loop (pool floor is at 133, water up to 158)
 
 # Posts
 POST = 12.0
@@ -113,7 +150,8 @@ def tbm():
 
 
 def P(x, y, z):
-    return adsk.core.Point3D.create(x / 10.0, y / 10.0, z / 10.0)  # mm -> cm
+    k = SCALE / 10.0                                             # mm -> cm, scaled
+    return adsk.core.Point3D.create(x * k, y * k, z * k)
 
 
 def V(x, y, z):
@@ -121,13 +159,14 @@ def V(x, y, z):
 
 
 def cyl(p1, p2, r):
-    return tbm().createCylinderOrCone(P(*p1), r / 10.0, P(*p2), r / 10.0)
+    rr = r * SCALE / 10.0
+    return tbm().createCylinderOrCone(P(*p1), rr, P(*p2), rr)
 
 
 def box(center, size, xdir=(1, 0, 0), ydir=(0, 1, 0)):
     obb = adsk.core.OrientedBoundingBox3D.create(
         P(*center), V(*xdir), V(*ydir),
-        size[0] / 10.0, size[1] / 10.0, size[2] / 10.0)
+        size[0] * SCALE / 10.0, size[1] * SCALE / 10.0, size[2] * SCALE / 10.0)
     return tbm().createBox(obb)
 
 
@@ -238,7 +277,7 @@ def pool():
     union(body, box((INLET_X, (y_out + y_in) / 2, POOL_TOP_Z + 2),
                     (INLET_W, y_in - y_out, 8)))
     cut(body, box((INLET_X, (y_out + 2 + y_in + 1) / 2, POOL_TOP_Z + 5),
-                  (INLET_W - 4, y_in + 1 - y_out - 2, 8)))
+                  (INLET_W - 2 * THIN_WALL, y_in + 1 - y_out - 2, 8)))
     return body
 
 
@@ -247,7 +286,7 @@ def garden_cup():
     z0 = POOL_TOP_Z + 1
     cx = (CUP_X0 + CUP_X1) / 2
     body = box((cx, 0, z0 + CUP_H / 2), (CUP_X1 - CUP_X0, 2 * CUP_Y, CUP_H))
-    cut(body, box((cx, 0, z0 + 2 + CUP_H / 2), (CUP_X1 - CUP_X0 - 4, 2 * CUP_Y - 4, CUP_H)))
+    cut(body, box((cx, 0, z0 + THIN_WALL + CUP_H / 2), (CUP_X1 - CUP_X0 - 2 * THIN_WALL, 2 * CUP_Y - 2 * THIN_WALL, CUP_H)))
     # hook over the wall (kept clear of the trough's leg)
     hx0, hx1 = CUP_X1 - 1, POOL_X0 + WALL + 2.1
     union(body, box(((hx0 + hx1) / 2, -5, POOL_TOP_Z + 1.5), (hx1 - hx0, 20, 3)))
@@ -342,12 +381,13 @@ def cow():
     body = box((COW_R, 0, z + 14), (12, 30, 12))                   # body
     for dx in (-4, 4):
         for dy in (-11, 11):
-            union(body, box((COW_R + dx, dy, z + 4.25), (3, 3, 8.5)))   # legs
+            leg = max(3.0, A(MIN_LEG))
+            union(body, box((COW_R + dx, dy, z + 4.25), (leg, leg, 8.5)))   # legs
     union(body, box((COW_R, 18, z + 21), (9, 9, 9)))               # head
     for dx in (-3, 3):
         sx = 1 if dx > 0 else -1
-        union(body, cyl((COW_R + dx, 18, z + 25), (COW_R + dx + 2 * sx, 18, z + 29), 1))  # horns
-    union(body, cyl((COW_R, -15, z + 18), (COW_R, -18, z + 10), 1))  # tail
+        union(body, cyl((COW_R + dx, 18, z + 25), (COW_R + dx + 2 * sx, 18, z + 29), max(1.0, A(MIN_HORN) / 2)))  # horns
+    union(body, cyl((COW_R, -15, z + 18), (COW_R, -18, z + 10), max(1.0, A(MIN_HORN) / 2)))  # tail
     return body
 
 
@@ -382,9 +422,10 @@ def trough():
     z = TOP_AXLE_Z
     x0, x1 = -210.0, DRUM_HUB_X0 - 2          # from the spout end into the drum
     cx, L = (x0 + x1) / 2, x1 - x0
+    tw = THIN_WALL
     body = box((cx, 0, z + 10), (L, 20, 12))
     # channel: open at the spout end (x0), closed at the drum end (x1)
-    cut(body, box((cx - 1.5, 0, z + 12), (L - 1, 16, 12)))
+    cut(body, box_span(x0 - 1, x1 - tw, -10 + tw, 10 - tw, z + 4 + tw, z + 20))
     # leg resting on the pool's left wall
     leg_z0 = POOL_TOP_Z - SLOT_DEPTH          # sits in the slot in the pool wall
     leg_h = z + 4.5 - leg_z0
@@ -394,16 +435,20 @@ def trough():
 
 
 def pot():
-    y_c = CORD_R + 1 + POT_D / 2                # pot sits just outside the cord
+    """One pot of the chain. Its tab rests on the drum's rungs, the lug drops
+    between two rungs, and the two cords run through holes in the tab."""
     z0 = 191.0
+    tab_y0, tab_y1 = CORD_R, CORD_R + TAB_T          # tab rests on the rungs
+    y_c = tab_y1 - 1 + POT_D / 2                     # pot body just outside the tab
     body = z_hole(POT_X, y_c, z0, z0 + POT_L, POT_D / 2)
     cut(body, z_hole(POT_X, y_c, z0 + POT_WALL, z0 + POT_L + 1, POT_D / 2 - POT_WALL))
-    tab_w = (DRUM_HUB_X0 - DRUM_RING_X1) - 2     # fits between the flanges
-    union(body, box((POT_X, CORD_R + 0.5, z0 + 9), (tab_w, 3, 8)))
-    for dx in (-(tab_w / 2 - 2), tab_w / 2 - 2):
-        cut(body, z_hole(POT_X + dx, CORD_R + 0.5, z0 + 4, z0 + 14, 1.1))   # cord holes
+    tab_w = (DRUM_HUB_X0 - DRUM_RING_X1) - 2         # fits between the flanges
+    union(body, box_span(POT_X - tab_w / 2, POT_X + tab_w / 2, tab_y0, tab_y1, z0 + 5, z0 + 13))
+    inset = max(2.0, A(CORD_HOLE / 2 + 1.0))         # keep at least 1 mm of plastic round each hole
+    for dx in (-(tab_w / 2 - inset), tab_w / 2 - inset):
+        cut(body, z_hole(POT_X + dx, CORD_Y, z0 + 4, z0 + 14, A(CORD_HOLE) / 2))   # cord holes
     # lug: drops between two rungs of the drum so the rungs push the chain round
-    union(body, box_span(POT_X - 7, POT_X + 7, CORD_R - LUG_DEPTH, CORD_R + 1, z0 + 5, z0 + 13))
+    union(body, box_span(POT_X - 7, POT_X + 7, CORD_R - LUG_DEPTH, tab_y0 + 0.5, z0 + 5, z0 + 13))
     return body
 
 
@@ -448,7 +493,8 @@ def run(context):
 
         parts = [
             # static frame
-            ('Basin', list(zip(('Basin - left half', 'Basin - right half'), basin_halves()))),
+            ('Basin', list(zip(('Basin - left half', 'Basin - right half'), basin_halves()))
+                      if (BASIN_X1 - BASIN_X0) * SCALE > PRINT_BED - 15 else basin()),
             ('Pool', pool()),
             ('Post - paddle axle 1', post(PADDLE_POST_XS[0], WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
             ('Post - paddle axle 2', post(PADDLE_POST_XS[1], WALL, PADDLE_AXLE_Z + 8, PADDLE_AXLE_Z)),
@@ -480,17 +526,23 @@ def run(context):
             add_part(root, design, name, body)
 
         # half-circle over the drum + two straight runs + a curve at the bottom of the same size
-        loop = 2 * math.pi * CORD_R + 2 * (TOP_AXLE_Z - (CHAIN_BOTTOM_Z + CORD_R))
-        n_pots = int(round(loop / POT_PITCH))
+        wrap = 2 * RUNG_N * CORD_Y * math.sin(math.pi / RUNG_N)   # once round the drum's 8 sides
+        loop = wrap + 2 * (TOP_AXLE_Z - (CHAIN_BOTTOM_Z + CORD_Y))
+        n_pots = int(loop // POT_PITCH)    # round down, so the pots never touch the pool floor
         loop = n_pots * POT_PITCH          # whole number of pots, so the chain fits the rungs
+        S = SCALE
         ui.messageBox(
-            'Saqiya parts created ({} components).\n\n'
+            'Saqiya parts created at {:.0f}% scale ({} components).\n\n'
+            'Rods: cut a {:.0f} mm rod to {:.0f} mm (paddle axle) and {:.0f} mm (top axle);\n'
+            '      a {:.0f} mm rod to {:.0f} mm (vertical shaft).\n\n'
             'Chain loop length: about {:.0f} mm per cord (2 cords)\n'
-            'Pots to print: {} (one every {:.0f} mm, to match the drum rungs)\n\n'
+            'Pots to print: {} (one every {:.1f} mm, to match the drum rungs)\n\n'
             'Next: ground the Basin, add revolute joints for the paddle axle (X), '
             'vertical shaft (Z) and top axle (X), then Motion Links:\n'
             '  paddle axle 360 deg -> shaft 120 deg\n'
-            '  shaft 360 deg -> top axle 270 deg'.format(len(parts), loop, n_pots, POT_PITCH))
+            '  shaft 360 deg -> top axle 270 deg'.format(
+                S * 100, len(parts), AXLE_ROD, (AXLE1_X1 - AXLE1_X0) * S, (AXLE2_X1 - AXLE2_X0) * S,
+                SHAFT_ROD, (SHAFT_Z1 - SHAFT_Z0) * S, loop * S, n_pots, POT_PITCH * S))
     except Exception:
         if ui:
             ui.messageBox('Failed:\n{}'.format(traceback.format_exc()))
