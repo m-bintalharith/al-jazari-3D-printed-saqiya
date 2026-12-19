@@ -64,6 +64,7 @@ FIX = A(FIX_REAL)
 AXLE_D = A(AXLE_ROD)
 SHAFT_D = A(SHAFT_ROD)
 TROUGH_LEG_Y = 11.5
+TROUGH_SLOPE = 3.0  # degrees: the trough tilts down towards the garden cup
 PIN_D = 5.0        # gear pegs
 
 # Base tank (catches all water) - sits on the table
@@ -419,6 +420,8 @@ def pot_drum():
 
 
 def trough():
+    """Open channel inside the pot drum. It slopes gently down towards the
+    open spout end, so the lifted water runs out into the garden cup."""
     z = TOP_AXLE_Z
     x0, x1 = -210.0, DRUM_HUB_X0 - 2          # from the spout end into the drum
     cx, L = (x0 + x1) / 2, x1 - x0
@@ -426,11 +429,14 @@ def trough():
     body = box((cx, 0, z + 10), (L, 20, 12))
     # channel: open at the spout end (x0), closed at the drum end (x1)
     cut(body, box_span(x0 - 1, x1 - tw, -10 + tw, 10 - tw, z + 4 + tw, z + 20))
-    # leg resting on the pool's left wall
-    leg_z0 = POOL_TOP_Z - SLOT_DEPTH          # sits in the slot in the pool wall
-    leg_h = z + 4.5 - leg_z0
-    union(body, box((POOL_X0 + WALL / 2, TROUGH_LEG_Y, leg_z0 + leg_h / 2),
-                    (WALL - 2 * CLR, 4, leg_h)))
+    # tilt it: the drum end stays put, the spout end drops
+    body = rotated(body, -TROUGH_SLOPE, (0, 1, 0), (x1, 0, z + 4))
+    # leg resting in the slot in the pool's left wall, up to the sloped underside
+    leg_x = POOL_X0 + WALL / 2
+    leg_z0 = POOL_TOP_Z - SLOT_DEPTH
+    leg_top = z + 4 - (x1 - leg_x) * math.tan(math.radians(TROUGH_SLOPE)) + 0.5
+    union(body, box_span(leg_x - (WALL - 2 * CLR) / 2, leg_x + (WALL - 2 * CLR) / 2,
+                         TROUGH_LEG_Y - 2, TROUGH_LEG_Y + 2, leg_z0, leg_top))
     return body
 
 

@@ -32,7 +32,7 @@ Power travels from the bottom of the drawing to the top:
 3. **Cow**: the shaft turns the platform with the cow on it, so it looks as if the cow is driving the machine.
 4. **Upper gears**: a flat peg gear at the top of the shaft turns an upright peg gear on the top axle.
 5. **Chain of pots**: the top axle turns a drum carrying a loop of pots. The pots dip into the pool, rise full, and tip out as they pass over the top.
-6. **Trough**: the lifted water pours into a trough and runs out of the spout into the **garden cup**, which hangs on the pool's left wall. The cup ends up higher than the water supply, so you can see the water has really been lifted.
+6. **Trough**: the lifted water pours into a gently sloping trough and runs out of the spout into the **garden cup**, which hangs on the pool's left wall. The cup ends up higher than the water supply, so you can see the water has really been lifted.
 
 ## In real life
 
